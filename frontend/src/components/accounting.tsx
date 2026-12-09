@@ -1,5 +1,6 @@
 'use client'
 
+import { StatementAdjustment } from './statement-adjustment'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { List, BarChart3 } from 'lucide-react'
 import { AccountingRecordList } from './accounting-record-list'
@@ -23,12 +24,14 @@ export function Accounting() {
             <BarChart3 className="w-4 h-4" />
             成本统计
           </TabsTrigger>
+        <TabsTrigger value="adjust">日账核对</TabsTrigger>
         </TabsList>
 
         <TabsContent value="records">
           <AccountingRecordList />
         </TabsContent>
 
+        <TabsContent value="adjust"><StatementAdjustment /></TabsContent>
         <TabsContent value="stats">
           <AccountingCostStats />
         </TabsContent>

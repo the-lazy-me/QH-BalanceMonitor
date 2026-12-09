@@ -38,6 +38,8 @@ func Setup(db *sql.DB) *gin.Engine {
 
 	api := r.Group("/api")
 	{
+		api.GET("/statements/suppliers", statementSuppliers(db))
+
 		// 认证相关（公开端点）
 		auth := api.Group("/auth")
 		{
@@ -87,6 +89,7 @@ func Setup(db *sql.DB) *gin.Engine {
 			// 记账管理
 			protected.GET("/accounting/stats/provider", getProviderCostStats(db))
 			protected.GET("/accounting/stats/monthly", getMonthlyCostStats(db))
+			protected.PUT("/accounting/statement-adjustment", statementAdjustment(db))
 			protected.POST("/accounting", createAccountingRecord(db))
 			protected.GET("/accounting", getAccountingRecords(db))
 			protected.PUT("/accounting/:id", updateAccountingRecord(db))

@@ -135,7 +135,13 @@ func createTables(db *sql.DB) error {
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 
-	CREATE TABLE IF NOT EXISTS accounting_records (
+	CREATE TABLE IF NOT EXISTS statement_adjustments (
+        provider_id INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+        date TEXT NOT NULL, net_credit REAL NOT NULL, price REAL NOT NULL CHECK(price > 0),
+        PRIMARY KEY(provider_id,date)
+    );
+
+    CREATE TABLE IF NOT EXISTS accounting_records (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		provider_id INTEGER NOT NULL,
 		amount REAL NOT NULL CHECK (amount > 0),
@@ -193,7 +199,17 @@ func createTables(db *sql.DB) error {
 		}
 	}
 
-	return nil
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS statement_prices(
+        provider_id INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+        effective TEXT NOT NULL, price REAL NOT NULL, PRIMARY KEY(provider_id,effective));
+        INSERT OR IGNORE INTO statement_prices SELECT id,date(updated_at,'+8 hours'),price_ratio FROM providers;
+        CREATE TRIGGER IF NOT EXISTS statement_price_insert AFTER INSERT ON providers BEGIN
+          INSERT OR REPLACE INTO statement_prices VALUES(new.id,date('now','+8 hours'),new.price_ratio);
+        END;
+        CREATE TRIGGER IF NOT EXISTS statement_price_change AFTER UPDATE OF price_ratio ON providers WHEN new.price_ratio<>old.price_ratio BEGIN
+          INSERT OR REPLACE INTO statement_prices VALUES(new.id,date('now','+8 hours'),new.price_ratio);
+        END;`)
+	return err
 }
 
 type Provider struct {

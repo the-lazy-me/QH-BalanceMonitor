@@ -11,6 +11,7 @@ services:
       - ./data:/app/data
     environment:
       - SERVER_PORT=:8080
+      - STATEMENT_READ_TOKEN
       - DATABASE_PATH=/app/data/balance_monitor.db
     restart: unless-stopped
 

@@ -3,6 +3,7 @@ package scheduler
 import (
 	"database/sql"
 	"log"
+	"os"
 	"sync"
 	"time"
 
@@ -11,11 +12,11 @@ import (
 )
 
 var (
-	cronInstance       *cron.Cron
-	entryID            cron.EntryID
-	currentCronExpr    string // 当前使用的 cron 表达式
-	mu                 sync.Mutex
-	db                 *sql.DB
+	cronInstance    *cron.Cron
+	entryID         cron.EntryID
+	currentCronExpr string // 当前使用的 cron 表达式
+	mu              sync.Mutex
+	db              *sql.DB
 )
 
 func Start(database *sql.DB) {
@@ -25,6 +26,10 @@ func Start(database *sql.DB) {
 	// 加载监控设置并启动定时任务
 	updateCronJob()
 
+	if os.Getenv("STATEMENT_READ_TOKEN") != "" {
+		cronInstance.AddFunc("CRON_TZ=Asia/Shanghai 10 0 * * *", func() { collectStatementUsage(db) })
+		go collectStatementUsage(db)
+	}
 	cronInstance.Start()
 	log.Println("定时任务已启动")
 
@@ -100,3 +105,34 @@ func updateCronJob() {
 	log.Printf("定时任务已更新，cron 表达式: %s", cronExpression)
 }
 
+// collectStatementUsage uses the vendor's daily aggregate endpoint for supported accounts.
+func collectStatementUsage(db *sql.DB) {
+	day := services.ShanghaiStartDate(2)
+	rows, err := db.Query(`SELECT id FROM providers WHERE enabled=1 AND query_mode='default'
+ AND NOT EXISTS(SELECT 1 FROM provider_daily_consumption_history h WHERE h.provider_id=providers.id AND h.date=?)`, day)
+	if err != nil {
+		log.Printf("经营账单日消耗: %v", err)
+		return
+	}
+	var ids []int
+	for rows.Next() {
+		var id int
+		if err = rows.Scan(&id); err != nil {
+			break
+		}
+		ids = append(ids, id)
+	}
+	if err == nil {
+		err = rows.Err()
+	}
+	rows.Close()
+	if err != nil {
+		log.Printf("经营账单日消耗: %v", err)
+		return
+	}
+	for _, id := range ids {
+		if _, err := services.BackfillProviderDailyConsumptionHistory(db, id, day); err != nil {
+			log.Printf("供应商 %d 日消耗: %v", id, err)
+		}
+	}
+}

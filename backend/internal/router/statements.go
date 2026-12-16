@@ -93,3 +93,40 @@ func statementSuppliers(db *sql.DB) gin.HandlerFunc {
 		c.JSON(200, gin.H{"date": day, "suppliers": result})
 	}
 }
+
+// 仅向经营系统返回监控账号编号、余额、预警阈值和当前采购价。
+func statementSupply(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		key := os.Getenv("STATEMENT_READ_TOKEN")
+		if key == "" || subtle.ConstantTimeCompare([]byte(c.GetHeader("Authorization")), []byte("Bearer "+key)) != 1 {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		rows, err := db.Query(`SELECT p.id,p.alert_threshold,
+    COALESCE((SELECT price FROM statement_adjustments WHERE provider_id=p.id AND date=date('now','+8 hours')),p.price_ratio),
+    (SELECT balance FROM balance_history WHERE provider_id=p.id ORDER BY checked_at DESC,id DESC LIMIT 1)
+    FROM providers p WHERE p.enabled=1 ORDER BY p.id`)
+		if err != nil {
+			c.AbortWithStatus(500)
+			return
+		}
+		defer rows.Close()
+		items := []gin.H{}
+		for rows.Next() {
+			var id int
+			var threshold, price float64
+			var balance *float64
+			if rows.Scan(&id, &threshold, &price, &balance) != nil {
+				c.AbortWithStatus(500)
+				return
+			}
+			items = append(items, gin.H{"id": id, "price": price, "threshold": threshold, "balance": balance})
+		}
+		if rows.Err() != nil {
+			c.AbortWithStatus(500)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(200, items)
+	}
+}

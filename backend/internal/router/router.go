@@ -39,6 +39,7 @@ func Setup(db *sql.DB) *gin.Engine {
 	api := r.Group("/api")
 	{
 		api.GET("/statements/suppliers", statementSuppliers(db))
+		api.GET("/statements/supply", statementSupply(db))
 
 		// 认证相关（公开端点）
 		auth := api.Group("/auth")
